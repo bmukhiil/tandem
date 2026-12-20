@@ -21,16 +21,17 @@ extern void manual(void);
 #define CALLBACK_TRAY (WM_APP + 1)
 #define SHOW (WM_APP + 2)
 #define COUNT(a) (sizeof(a) / sizeof((a)[0]))
-#define W 348
-#define H 388
+#define W 224
+#define H (edit ? 202 : 115)
 static HWND win, buttons[12];
 static HINSTANCE inst;
 static int dpi = 96, edit, paused, startup, hover = -1, dark, high;
 static DWORD channels, draft, values[4];
 static UINT recreated;
+static ULONGLONG dismissed;
 static NOTIFYICONDATAW ni;
 static COLORREF bg, fg, muted, card, edge, accent, onaccent, hot, green, warn;
-static HFONT body, strong, small, headline, icons, mini;
+static HFONT strong, icons, mini;
 static WCHAR message[120];
 static int px(int n) { return MulDiv(n, dpi, 96); }
 static RECT box(int x, int y, int w, int h) {
@@ -79,18 +80,12 @@ static HFONT font(int sz, int wt, LPCWSTR name) {
                      0, 0, CLEARTYPE_QUALITY, 0, name);
 }
 static void fonts(void) {
-  DeleteObject(body);
   DeleteObject(strong);
-  DeleteObject(small);
-  DeleteObject(headline);
   DeleteObject(icons);
   DeleteObject(mini);
-  body = font(14, 400, L"Segoe UI");
   strong = font(14, 600, L"Segoe UI");
-  small = font(12, 400, L"Segoe UI");
-  headline = font(19, 600, L"Segoe UI");
-  icons = font(20, 400, L"Segoe MDL2 Assets");
-  mini = font(15, 400, L"Segoe MDL2 Assets");
+  icons = font(23, 400, L"Segoe MDL2 Assets");
+  mini = font(18, 400, L"Segoe MDL2 Assets");
 }
 static void fill(HDC dc, RECT r, COLORREF c) {
   SetDCBrushColor(dc, c);
@@ -136,172 +131,173 @@ static void text(HDC dc, HFONT f, LPCWSTR s, int x, int y, int w, int h,
             DT_SINGLELINE | DT_VCENTER | DT_NOPREFIX | DT_END_ELLIPSIS | align);
 }
 static int channel(DWORD map, int i) { return (map >> (8 * i)) & 255; }
-static void device(HDC dc, int i, int y) {
-  int state = values[i];
-  WCHAR buf[80];
-  text(dc, icons, i ? L"\xE962" : L"\xE765", 30, y, 24, 54, muted, DT_CENTER);
-  text(dc, strong, i ? L"MX Master 3" : L"MX Keys S", 68, y + 7, 162, 20, fg,
-       0);
-  StringCchPrintfW(buf, COUNT(buf), L"Channel %d", channel(channels, i));
-  text(dc, small, buf, 68, y + 27, 160, 18, muted, 0);
-  if (state >= 10) {
-    int pct = state - 10;
-    COLORREF color = pct <= 20 ? warn : muted;
-    StringCchPrintfW(buf, COUNT(buf), L"%d%%", pct);
-    text(dc, body, buf, 222, y, 55, 54, color, DT_RIGHT);
-    roundbox(dc, box(286, y + 21, 24, 12), 3, card, color);
-    fill(dc, box(311, y + 25, 2, 4), color);
-    if (pct)
-      fill(dc, box(288, y + 23, (pct + 4) / 5, 8), color);
-  } else
-    text(dc, small,
-         state == 3   ? L"Connected"
-         : state == 2 ? L"Check channel"
-                      : L"Away",
-         218, y, 95, 54, state == 2 ? warn : muted, DT_RIGHT);
-}
 static int conflict(void) {
   return channel(draft, 0) == channel(draft, 2) ||
          channel(draft, 1) == channel(draft, 3);
 }
+static void position(void);
+static HWND tips;
+static WCHAR hints[16][128];
+static int pos[][4] = {{154, 65, 58, 38}, {83, 65, 58, 38},   {12, 65, 58, 38},
+                       {65, 156, 42, 34}, {116, 156, 42, 34}, {80, 46, 54, 38},
+                       {80, 94, 54, 38},  {148, 46, 54, 38},  {148, 94, 54, 38},
+                       {12, 156, 42, 34}, {169, 156, 42, 34}, {11, 8, 97, 44},
+                       {116, 8, 97, 44},  {80, 6, 54, 36},    {148, 6, 54, 36}};
+static LPCWSTR names[] = {L"Device channels and settings",
+                          L"Switch both to MacBook",
+                          L"Automatic sync",
+                          L"Start at sign-in",
+                          L"Quit Tandem",
+                          L"Keyboard · Windows",
+                          L"Mouse · Windows",
+                          L"Keyboard · MacBook",
+                          L"Mouse · MacBook",
+                          L"Back without saving",
+                          L"Save channels",
+                          L"MX Keys S",
+                          L"MX Master 3",
+                          L"Windows",
+                          L"MacBook"};
+static void device(HDC dc, int role, int x) {
+  int v = values[role];
+  COLORREF ink = v == 2 ? warn : v < 3 ? edge : fg;
+  text(dc, icons, role ? L"\xE962" : L"\xE765", x, 8, 32, 44, ink, DT_CENTER);
+  int left = x + 42;
+  if (v >= 10) {
+    int pct = v - 10;
+    COLORREF c = pct <= 20 ? warn : muted;
+    roundbox(dc, box(left, 24, 26, 12), 3, bg, c);
+    roundbox(dc, box(left + 27, 28, 2, 4), 1, c, c);
+    if (pct) {
+      int width = max(2, MulDiv(22, pct, 100));
+      roundbox(dc, box(left + 2, 26, width, 8), 1, c, c);
+    }
+  } else
+    text(dc, mini,
+         v == 2   ? L"\xE7BA"
+         : v == 3 ? L"\xE73E"
+                  : L"\xE711",
+         left, 8, 26, 44, ink, DT_CENTER);
+}
 static void paint(HDC dc) {
   fill(dc, box(0, 0, W, H), bg);
   if (!edit) {
-    HICON logo = LoadImageW(inst, MAKEINTRESOURCEW(1), IMAGE_ICON, px(26),
-                            px(26), LR_SHARED);
-    DrawIconEx(dc, px(19), px(17), logo, px(26), px(26), 0, NULL, DI_NORMAL);
-    text(dc, headline, L"Tandem", 55, 10, 136, 38, fg, 0);
-    roundbox(dc, box(16, 59, 316, 111), 10, card, edge);
-    device(dc, 0, 60);
-    fill(dc, box(68, 114, 246, 1), edge);
-    device(dc, 1, 115);
-    fill(dc, box(18, 331, 312, 1), edge);
-    int ready = values[0] >= 3 && values[1] >= 3;
-    COLORREF dot = paused ? muted : ready ? green : warn;
-    roundbox(dc, box(22, 356, 8, 8), 4, dot, dot);
-    LPCWSTR s = paused  ? L"Sync paused"
-                : ready ? L"Ready on Windows"
-                        : L"Waiting for devices";
-    if (values[3])
-      s = L"Switch failed. Check channels.";
-    if (message[0])
-      s = message;
-    text(dc, small, s, 39, 340, 204, 39, muted, 0);
+    device(dc, 0, 22);
+    device(dc, 1, 133);
+    fill(dc, box(112, 21, 1, 18), edge);
+    fill(dc, box(16, 56, 192, 1), edge);
   } else {
-    text(dc, headline, L"Device channels", 20, 11, 290, 38, fg, 0);
-    text(dc, body, L"Match each device’s Easy-Switch numbers.", 20, 51, 312, 24,
-         muted, 0);
-    roundbox(dc, box(16, 91, 316, 162), 10, card, edge);
-    text(dc, small, L"Windows", 158, 97, 76, 33, muted, DT_CENTER);
-    text(dc, small, L"MacBook", 242, 97, 76, 33, muted, DT_CENTER);
-    text(dc, strong, L"MX Keys S", 31, 134, 124, 48, fg, 0);
-    text(dc, strong, L"MX Master 3", 31, 192, 124, 48, fg, 0);
-    fill(dc, box(30, 186, 285, 1), edge);
-    text(dc, small,
-         conflict() ? L"Choose different channels in each row."
-                    : L"Select a number to cycle through 1, 2 and 3.",
-         20, 265, 315, 20, conflict() ? warn : muted, 0);
-    text(dc, small,
-         message[0] ? message : L"Use the same settings on both computers.", 20,
-         287, 315, 20, muted, 0);
-    text(dc, small, L"Tandem  0.2.0", 20, 337, 117, 34, muted, 0);
+    text(dc, icons, L"\xE7F4", 80, 6, 54, 36, muted, DT_CENTER);
+    text(dc, icons, L"\xE770", 148, 6, 54, 36, muted, DT_CENTER);
+    text(dc, icons, L"\xE765", 17, 46, 44, 38, fg, DT_CENTER);
+    text(dc, icons, L"\xE962", 17, 94, 44, 38, fg, DT_CENTER);
+    fill(dc, box(16, 144, 192, 1), edge);
   }
 }
-static LPCWSTR names[] = {L"Device channels",
-                          L"Switch to MacBook",
-                          L"Automatic sync",
-                          L"Start at sign-in",
-                          L"Quit",
-                          L"Keyboard Windows",
-                          L"Mouse Windows",
-                          L"Keyboard MacBook",
-                          L"Mouse MacBook",
-                          L"Cancel",
-                          L"Save"};
-static int pos[][4] = {
-    {290, 11, 42, 38},  {16, 184, 316, 43}, {16, 239, 316, 42},
-    {16, 281, 316, 42}, {250, 340, 82, 39}, {166, 140, 60, 36},
-    {166, 198, 60, 36}, {250, 140, 60, 36}, {250, 198, 60, 36},
-    {144, 336, 86, 36}, {238, 336, 94, 36}};
 static void drawButton(DRAWITEMSTRUCT *b) {
   int i = b->CtlID - 100, w = pos[i][2], h = pos[i][3];
   HDC dc = b->hDC;
-  int over = hover == i || (b->itemState & ODS_SELECTED),
-      enabled = !(b->itemState & ODS_DISABLED);
   RECT r = box(0, 0, w, h);
-  int number = i >= 5 && i <= 8;
-  fill(dc, b->rcItem, number ? card : bg);
-  if (i == 1 || i == 10) {
-    COLORREF c = enabled ? accent : card;
-    if (over && enabled)
-      c = dark ? RGB(175, 207, 255) : RGB(19, 75, 180);
-    if (b->itemState & ODS_SELECTED)
-      c = dark ? RGB(128, 171, 238) : RGB(16, 66, 161);
-    roundbox(dc, r, 8, c, enabled ? c : edge);
-    text(dc, strong, i == 1 && values[2] ? L"Switching…" : names[i], 0, 0, w, h,
-         enabled ? onaccent : muted, DT_CENTER);
-    if (i == 1)
-      text(dc, mini, L"\xE72A", w - 38, 0, 28, h, enabled ? onaccent : muted,
-           DT_CENTER);
-  } else if (number) {
-    WCHAR s[3] = {(WCHAR)('0' + channel(draft, i - 5)), 0};
-    roundbox(dc, r, 7, over ? hot : bg, conflict() ? warn : edge);
-    text(dc, strong, s, 0, 0, w, h, fg, DT_CENTER);
+  int over = hover == i || (b->itemState & ODS_SELECTED);
+  int enabled = !(b->itemState & ODS_DISABLED);
+  int active = (i == 2 && !paused) || (i == 3 && startup) || i == 10;
+  COLORREF tint = high ? accent : blend(bg, accent, dark ? 3 : 2);
+  COLORREF surface = over ? hot : active && enabled ? tint : bg;
+  COLORREF ink = !enabled ? edge
+                 : active ? (high ? onaccent : accent)
+                 : over   ? fg
+                          : muted;
+  fill(dc, b->rcItem, bg);
+  if (i >= 5 && i <= 8) {
+    WCHAR s[2] = {(WCHAR)('0' + channel(draft, i - 5)), 0};
+    int bad = channel(draft, i - 5) == channel(draft, (i - 5) ^ 2);
+    roundbox(dc, r, 9, over ? hot : card, bad ? warn : edge);
+    text(dc, strong, s, 0, 0, w, h, bad ? warn : fg, DT_CENTER);
   } else {
-    if (over || i == 9)
-      roundbox(dc, r, 7, over ? hot : card, over ? hot : edge);
-    if (i == 0)
-      text(dc, icons, L"\xE713", 0, 0, w, h, fg, DT_CENTER);
-    else if (i == 2 || i == 3) {
-      int on = i == 2 ? !paused : startup;
-      text(dc, mini, i == 2 ? L"\xE895" : L"\xE823", 6, 0, 28, h, muted,
-           DT_CENTER);
-      text(dc, body, names[i], 43, 0, 203, h, fg, 0);
-      roundbox(dc, box(266, 11, 40, 20), 10,
-               on     ? accent
-               : over ? hot
-                      : bg,
-               on ? accent : muted);
-      COLORREF thumb = on ? onaccent : muted;
-      roundbox(dc, box(on ? 289 : 270, 15, 12, 12), 6, thumb, thumb);
-    } else {
-      if (i == 4)
-        text(dc, mini, L"\xE7E8", 5, 0, 23, h, muted, DT_CENTER);
-      text(dc, body, names[i], i == 4 ? 19 : 0, 0, i == 4 ? w - 19 : w, h,
-           i == 4 ? muted : fg, DT_CENTER);
+    LPCWSTR glyphs[] = {L"\xE713", L"\xE8AB", L"\xE895", L"\xE823",
+                        L"\xE7E8", 0,         0,         0,
+                        0,         L"\xE72B", L"\xE73E"};
+    if (over || active || i == 1) {
+      if (i == 1 && !over)
+        surface = card;
+      if (active && over)
+        surface = high ? accent : blend(tint, accent, 2);
+      roundbox(dc, r, 10, surface, surface);
     }
+    if (i == 1 && enabled)
+      ink = values[3] ? warn : fg;
+    if (message[0] && (i == 0 || i == 10))
+      ink = warn;
+    text(dc, mini, i == 1 && values[2] ? L"\xE895" : glyphs[i], 0, 0, w, h, ink,
+         DT_CENTER);
   }
   if ((b->itemState & ODS_FOCUS) && !(b->itemState & ODS_NOFOCUSRECT)) {
     InflateRect(&r, -3, -3);
     DrawFocusRect(dc, &r);
   }
 }
+static void tooltip(int i, int init) {
+  TOOLINFOW t = {0};
+  t.cbSize = sizeof(t);
+  t.hwnd = win;
+  t.uFlags = TTF_SUBCLASS;
+  t.uId = i + 1;
+  t.lpszText = hints[i];
+  int *p = pos[i];
+  t.rect = box(p[0], p[1], p[2], p[3]);
+  if (i < 11) {
+    t.uFlags |= TTF_IDISHWND;
+    t.uId = (UINT_PTR)buttons[i];
+  } else if ((i >= 13) != edit)
+    SetRectEmpty(&t.rect);
+  SendMessageW(tips, init ? TTM_ADDTOOLW : TTM_SETTOOLINFOW, 0, (LPARAM)&t);
+}
 static void update(void) {
   for (int i = 0; i < 4; i++)
     values[i] = snapshot(i);
   EnableWindow(buttons[1], values[0] >= 3 && values[1] >= 3 && !values[2]);
   EnableWindow(buttons[10], !conflict() && !values[2]);
-  for (int i = 2; i <= 8; i++) {
-    if (i == 4)
-      continue;
-    WCHAR s[100];
-    if (i < 4)
-      StringCchPrintfW(s, 100, L"%s, %s", names[i],
-                       (i == 2 ? !paused : startup) ? L"on" : L"off");
-    else
-      StringCchPrintfW(s, 100, L"%s, channel %d", names[i],
+  for (int i = 0; i < 15; i++) {
+    WCHAR *s = hints[i];
+    StringCchCopyW(s, 128, names[i]);
+    if (i == 2 || i == 3)
+      StringCchPrintfW(s, 128, L"%s · %s", names[i],
+                       (i == 2 ? !paused : startup) ? L"On" : L"Off");
+    if (i == 1 && values[3])
+      StringCchCopyW(s, 128, L"Switch failed · Check both channels");
+    if (i >= 5 && i <= 8)
+      StringCchPrintfW(s, 128, L"%s · %d · Click to cycle", names[i],
                        channel(draft, i - 5));
-    SetWindowTextW(buttons[i], s);
+    if (i == 11 || i == 12) {
+      int j = i - 11, v = values[j];
+      WCHAR battery[32];
+      if (v >= 10)
+        StringCchPrintfW(battery, 32, L"%d%%", v - 10);
+      else
+        StringCchCopyW(battery, 32,
+                       v == 3   ? L"Connected"
+                       : v == 2 ? L"Check channel"
+                                : L"Away");
+      StringCchPrintfW(s, 128, L"%s · Channel %d · %s", names[i],
+                       channel(channels, j), battery);
+    }
+    if (message[0] && (i == 0 || i == 10))
+      StringCchCopyW(s, 128, message);
+    if (i < 11)
+      SetWindowTextW(buttons[i], s);
+    tooltip(i, 0);
   }
   RedrawWindow(win, NULL, NULL, RDW_INVALIDATE | RDW_ALLCHILDREN);
 }
 static void page(int settings) {
+  SendMessageW(tips, TTM_POP, 0, 0);
   edit = settings;
   draft = channels;
   message[0] = 0;
   hover = -1;
+  position();
   for (int i = 0; i < 11; i++)
-    ShowWindow(buttons[i], (i >= 5) == edit ? SW_SHOWNA : SW_HIDE);
+    ShowWindow(buttons[i], (i >= 3) == edit ? SW_SHOWNA : SW_HIDE);
   update();
   SetFocus(win);
 }
@@ -347,13 +343,16 @@ static void position(void) {
 static void popup(int settings) {
   theme();
   fonts();
-  position();
   page(settings);
   ShowWindow(win, SW_SHOW);
-  ShowWindow(win, SW_SHOW);
+  if (!IsWindowVisible(win))
+    ShowWindow(win, SW_SHOW);
+  RedrawWindow(win, NULL, NULL,
+               RDW_INVALIDATE | RDW_ALLCHILDREN | RDW_UPDATENOW);
   SetForegroundWindow(win);
   SetFocus(win);
   SetTimer(win, 1, 650, NULL);
+  SetTimer(win, 2, 100, NULL);
 }
 static void toggleStartup(void) {
   WCHAR path[1024], cmd[1100];
@@ -438,6 +437,7 @@ static LRESULT CALLBACK procedure(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
   switch (msg) {
   case WM_DRAWITEM:
     drawButton((DRAWITEMSTRUCT *)lp);
+    GdiFlush();
     return TRUE;
   case WM_ERASEBKGND:
     return TRUE;
@@ -462,6 +462,8 @@ static LRESULT CALLBACK procedure(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
       ShowWindow(hwnd, SW_HIDE);
     return 0;
   case WM_SHOWWINDOW:
+    if (!wp && tips)
+      SendMessageW(tips, TTM_POP, 0, 0);
     if (!wp)
       KillTimer(hwnd, 1);
     break;
@@ -475,15 +477,24 @@ static LRESULT CALLBACK procedure(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
   case WM_DPICHANGED:
     dpi = HIWORD(wp);
     fonts();
-    if (buttons[0]) {
+    if (buttons[10]) {
       for (int i = 0; i < 11; i++) {
         int *p = pos[i];
         MoveWindow(buttons[i], px(p[0]), px(p[1]), px(p[2]), px(p[3]), TRUE);
       }
       position();
+      if (tips)
+        update();
     }
     return 0;
   case WM_TIMER:
+    if (wp == 2) {
+      KillTimer(win, 2);
+      if (IsWindowVisible(win))
+        RedrawWindow(win, NULL, NULL,
+                     RDW_INVALIDATE | RDW_ALLCHILDREN | RDW_UPDATENOW);
+      return 0;
+    }
     for (int i = 0; i < 4; i++)
       if (values[i] != snapshot(i)) {
         update();
@@ -491,7 +502,8 @@ static LRESULT CALLBACK procedure(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
       }
     return 0;
   case WM_ACTIVATE:
-    if (LOWORD(wp) == WA_INACTIVE) {
+    if (LOWORD(wp) == WA_INACTIVE && IsWindowVisible(hwnd)) {
+      dismissed = GetTickCount64();
       ShowWindow(hwnd, SW_HIDE);
       KillTimer(hwnd, 1);
     }
@@ -518,8 +530,14 @@ static LRESULT CALLBACK procedure(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
         popup(choice == 3);
       if (choice == 2 || choice == 4)
         click(choice);
-    } else if (lp == WM_LBUTTONUP || lp == NIN_KEYSELECT)
-      popup(0);
+    } else if (lp == WM_LBUTTONUP || lp == NIN_KEYSELECT) {
+      // Explorer may have already deactivated the popup on mouse-down.
+      if (IsWindowVisible(win) || GetTickCount64() - dismissed < 300) {
+        ShowWindow(win, SW_HIDE);
+        dismissed = 0;
+      } else
+        popup(0);
+    }
     return 0;
   case WM_SYSCOMMAND:
     if ((wp & 0xfff0) == SC_CLOSE) {
@@ -571,7 +589,9 @@ int tray_main(int show) {
     return 1;
   int corner = 2;
   DwmSetWindowAttribute(win, 33, &corner, sizeof(corner));
-  for (int i = 0; i < 11; i++) {
+  static const int order[] = {2, 1, 0, 5, 7, 6, 8, 9, 3, 4, 10};
+  for (int j = 0; j < 11; j++) {
+    int i = order[j];
     int *p = pos[i];
     buttons[i] = CreateWindowExW(0, L"BUTTON", names[i],
                                  WS_CHILD | WS_TABSTOP | BS_OWNERDRAW, px(p[0]),
@@ -579,6 +599,13 @@ int tray_main(int show) {
                                  (HMENU)(INT_PTR)(100 + i), inst, NULL);
     SetWindowSubclass(buttons[i], track, i, 0);
   }
+  tips = CreateWindowExW(WS_EX_TOPMOST, TOOLTIPS_CLASSW, NULL,
+                         WS_POPUP | TTS_ALWAYSTIP | TTS_NOPREFIX, CW_USEDEFAULT,
+                         CW_USEDEFAULT, CW_USEDEFAULT, CW_USEDEFAULT, win, NULL,
+                         inst, NULL);
+  SendMessageW(tips, TTM_SETDELAYTIME, TTDT_INITIAL, 520);
+  for (int i = 0; i < 15; i++)
+    tooltip(i, 1);
   recreated = RegisterWindowMessageW(L"TaskbarCreated");
   tray(NIM_ADD);
   begin_sync();
@@ -588,10 +615,7 @@ int tray_main(int show) {
   while (GetMessageW(&msg, NULL, 0, 0) > 0) {
     if (msg.message == WM_KEYDOWN) {
       if (msg.wParam == VK_ESCAPE) {
-        if (edit)
-          page(0);
-        else
-          ShowWindow(win, SW_HIDE);
+        ShowWindow(win, SW_HIDE);
         continue;
       }
       if (msg.wParam == VK_TAB) {
@@ -599,7 +623,7 @@ int tray_main(int show) {
                                    GetKeyState(VK_SHIFT) < 0));
         continue;
       }
-      if (msg.wParam == VK_RETURN && GetFocus() != win) {
+      if (msg.wParam == VK_RETURN && IsChild(win, GetFocus())) {
         SendMessageW(GetFocus(), BM_CLICK, 0, 0);
         continue;
       }

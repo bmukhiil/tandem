@@ -20,13 +20,13 @@ function Add-Table($name,$cols,$types,$key,[string[]]$rows){
  try{$db.Import($dir,"$name.idt")}catch{throw "$name $($_.Exception.Message)"}
 }
 Add-Table Property 'Property|Value' 's72|l0' Property @(
-'ProductCode|{623AB511-9A0D-407E-8877-3DC54A902481}','ProductName|Tandem','Manufacturer|Tandem contributors','ProductVersion|0.2.0','ProductLanguage|1033','UpgradeCode|{68172A13-D0D0-4D49-8B4F-CCCC11231011}','ARPNOMODIFY|1','ARPURLINFOABOUT|https://github.com/bmukhiil/tandem','ARPPRODUCTICON|tandem.ico','InstallScope|perUser')
+'ProductCode|{623AB511-9A0D-407E-8877-3DC54A902481}','ProductName|Tandem','Manufacturer|Tandem contributors','ProductVersion|0.2.1','ProductLanguage|1033','UpgradeCode|{68172A13-D0D0-4D49-8B4F-CCCC11231011}','ARPNOMODIFY|1','ARPURLINFOABOUT|https://github.com/bmukhiil/tandem','ARPPRODUCTICON|tandem.ico','InstallScope|perUser')
 Add-Table Directory 'Directory|Directory_Parent|DefaultDir' 's72|S72|l255' Directory @('TARGETDIR||SourceDir','LocalAppDataFolder|TARGETDIR|.','APPS|LocalAppDataFolder|Programs','INSTALLDIR|APPS|Tandem','ProgramMenuFolder|TARGETDIR|.')
 Add-Table Component 'Component|ComponentId|Directory_|Attributes|Condition|KeyPath' 's72|S38|s72|i2|S255|S72' Component @('Core|{CA1F5068-824F-42CC-A5D3-3195AC8A175D}|INSTALLDIR|4||Installed')
 Add-Table Feature 'Feature|Feature_Parent|Title|Description|Display|Level|Directory_|Attributes' 's38|S38|L64|L255|I2|i2|S72|i2' Feature @('App||Tandem||1|1|INSTALLDIR|0')
 Add-Table FeatureComponents 'Feature_|Component_' 's38|s72' 'Feature_|Component_' @('App|Core')
 Add-Table File 'File|Component_|FileName|FileSize|Version|Language|Attributes|Sequence' 's72|s72|l255|i4|S72|S20|I2|i4' File @(
-"f0|Core|Tandem.exe|$($exe.Length)|0.2.0.0|1033|512|1","f1|Core|LICENSE|$($files[1].Length)|||512|2","f2|Core|NOTICES.TXT|$($files[2].Length)|||512|3")
+"f0|Core|Tandem.exe|$($exe.Length)|0.2.1.0|1033|512|1","f1|Core|LICENSE|$($files[1].Length)|||512|2","f2|Core|NOTICES.TXT|$($files[2].Length)|||512|3")
 Add-Table Registry 'Registry|Root|Key|Name|Value|Component_' 's72|i2|l255|L255|L0|s72' Registry @('Installed|1|Software\Tandem|Installed|[ProductVersion]|Core')
 Add-Table Media 'DiskId|LastSequence|DiskPrompt|Cabinet|VolumeLabel|Source' 'i2|i4|L64|S255|S32|S72' DiskId @('1|3||#tandem.cab||')
 Add-Table Shortcut 'Shortcut|Directory_|Name|Component_|Target|Arguments|Description|Hotkey|Icon_|IconIndex|ShowCmd|WkDir' 's72|s72|l128|s72|s72|S255|L255|I2|S72|I2|I2|S72' Shortcut @('Tandem|ProgramMenuFolder|Tandem|Core|[#f0]|--show|Switch keyboard and mouse together||tandem.ico|0|1|INSTALLDIR')

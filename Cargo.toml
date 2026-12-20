@@ -1,6 +1,6 @@
 [package]
 name = "tandem"
-version = "0.2.0"
+version = "0.2.1"
 edition = "2021"
 description = "Move an MX Master 3 with the Easy-Switch keys on an MX Keys S"
 license = "MIT"
