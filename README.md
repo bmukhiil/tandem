@@ -1,78 +1,74 @@
 # Tandem
 
-Use the **Easy-Switch keys on an MX Keys S** to bring an MX Master 3 along when moving between Windows and macOS. Tap **1** for the Mac or **2** for Windows. Both devices stay paired over Bluetooth.
+Move a Logitech **MX Keys S** and **MX Master 3** between Windows and a Mac with one Easy-Switch key. Both devices use their existing Bluetooth pairings. Each computer runs a small local helper.
 
-**Early preview.** Windows → Mac has been tested with physical devices. Mac → Windows still needs a hardware test. Keep the mouse’s underside switch handy for the return trip.
+**[Windows installer](https://github.com/bmukhiil/tandem/releases/download/v0.2.0/Tandem-Windows-x64.msi)** · **[Mac download](https://github.com/bmukhiil/tandem/releases/download/v0.2.0/Tandem-Mac.zip)** · [Portable Windows ZIP](https://github.com/bmukhiil/tandem/releases/download/v0.2.0/Tandem-Windows-x64.zip) · [Release notes and checksums](https://github.com/bmukhiil/tandem/releases/tag/v0.2.0)
 
-## Downloads
+> **v0.2.0 preview** — The original Windows helper moved a physical mouse to the Mac successfully. The new Windows tray controls and battery readings have been tested on hardware. The Mac helper is experimental. Its launch and the complete return trip still need verification on a Mac.
 
-| Computer | Download | What to open |
-| --- | --- | --- |
-| Windows x64 | [Tandem for Windows](https://github.com/bmukhiil/tandem/releases/download/v0.1.0/Tandem-Windows-x64.zip) | Extract the entire ZIP and double-click **Start sync.cmd** |
-| Mac, Apple Silicon or Intel | [Tandem for Mac](https://github.com/bmukhiil/tandem/releases/download/v0.1.0/Tandem-Mac.zip) | Extract the ZIP, drag **Tandem.app** into Applications and open it |
+## Set up the two helpers
 
-[Release notes and checksums](https://github.com/bmukhiil/tandem/releases/tag/v0.1.0) · [Source code](https://github.com/bmukhiil/tandem)
+Quit any older copy first. For the Windows v0.1 console helper, use its Stop sync.cmd. Keep a trackpad or the mouse’s underside button available during setup.
 
-The downloads are portable. No Rust installation, shared network or Logitech software is required. The Windows executable is unsigned. The Mac app is ad hoc signed and has no Apple notarization. If your system blocks the app, you can build from source below.
+### Windows 10 or 11, x64
 
-## Check your channels first
+1. Run the MSI for your user account. Open **Tandem** from Start. For the portable version, extract the ZIP into a permanent folder and open **Tandem.exe**.
+2. Click the link icon by the clock. Check the hidden icons menu if needed. The flyout shows the current channels and battery readings reported by the devices. Amber indicates a battery at or below 20%.
+3. Use the gear to check **Device channels**. Turn on **Start at sign-in** if you want the helper to launch silently. Right-click the tray icon for quick pause or quit.
 
-This preview uses **fixed Bluetooth channels**. Confirm the following layout before starting sync. Other layouts require source changes. A different channel may send your mouse to another paired device.
+### Mac, Apple Silicon or Intel
+
+1. Extract the ZIP, move **Tandem.app** into Applications and open it. Look for the link icon in the menu bar.
+2. If requested, allow Tandem in **System Settings → Privacy & Security → Input Monitoring** and reopen it. Try **Retry Device Checks** if a connected device is missing.
+3. Check **Device Channels**. **Open at Login** is available on macOS 13 and newer. Earlier systems can add Tandem to Login Items manually.
+
+The Windows packages are unsigned. The Mac app has a local ad hoc signature without Apple notarization. If your system blocks a download, a local build is an option below.
+
+## Match the channels on both computers
+
+These defaults are an example. Confirm which computer each device’s channel actually selects **before** trying a switch. Use short taps, since holding a key can start pairing.
 
 | Destination | MX Keys S (B378) | MX Master 3 (B023) |
 | --- | --- | --- |
-| Mac | 1 | 3 |
-| Windows PC | 2 | 1 |
+| MacBook | 1 | 3 |
+| Windows | 2 | 1 |
 
-Other models, USB receivers and switching from the mouse button are outside the tested setup. Short presses select a channel. Holding an Easy-Switch key enters pairing mode.
+<img src="https://raw.githubusercontent.com/bmukhiil/tandem/main/docs/channels.png" width="348" alt="Windows device channel settings with separate Windows and MacBook columns">
 
-## Try a round trip
+On Windows, click a number to cycle through 1, 2 and 3, then save. Each row must use two different numbers. On the Mac, choosing the other computer’s channel exchanges the numbers in that row. Settings are local, so enter the same map on both machines. Changing a mapping never re-pairs a device.
 
-1. Open Tandem on the Mac first. Look for **Tandem** in the menu bar. If macOS requests Input Monitoring, grant it to Tandem in System Settings → Privacy & Security → Input Monitoring, then quit and reopen the app.
-2. Put the keyboard on 2 and the mouse on 1. On Windows, run **Start sync.cmd** and leave its console open. Wait for two Ready messages. Opening tandem.exe directly starts observation mode and leaves the mouse alone.
-3. Tap Easy-Switch **1**. Verify the cursor moves on the Mac. Wait for **Tandem ✓** in the menu bar, then tap **2** to return.
-4. If the mouse stays on the Mac, use the trackpad to select **Tandem → Send mouse to Windows**, or tap the button under the mouse until 1 is lit.
+With the example above, start on Windows and tap **1** to move to the Mac. Wait for both devices to connect before tapping **2** to come back. To move manually use **Switch to MacBook** or **Switch to Windows**. To keep the devices separate, turn off **Automatic sync** on the computer you’re leaving.
 
-Run a helper on **both** computers for a round trip. The computer you’re leaving sends the command while it can still reach the mouse. When the mouse is on the other computer, the original helper cannot pull it back.
-
-To quit, use **Stop sync.cmd** on Windows or **Quit Tandem** on the Mac. Start the helpers again after signing in. There’s no automatic startup or system service. To remove them, quit and delete the extracted files and the Mac app.
+If the mouse stays behind, use its physical switch to choose the correct channel. On the Mac you can also choose **Send mouse to Windows** using the trackpad. When the mouse is away, the receiving computer cannot pull it over. Both helpers must be running before a round trip.
 
 ## How it works
 
-The Windows helper uses Rust and hidapi. The Mac menu-bar app uses Objective-C and IOKit. Each looks for a Logitech HID++ ChangeHost announcement with an expected source and destination. A disconnect alone never triggers a switch. The helpers run locally and do not store typed text or send telemetry.
+The Windows helper uses Rust, hidapi and a native Win32 tray flyout. The Mac app uses Objective-C, AppKit and IOKit. A helper on the departing computer listens for a mapped Logitech HID++ ChangeHost announcement and requests the matching channel on the other device. A disconnect alone never triggers a switch. There is no network service, telemetry or typing log. The tested setup uses direct Bluetooth. USB receivers and mouse-initiated switching are unverified.
 
-### Windows commands
+## Remove Tandem
 
-Run these in PowerShell from the extracted folder. Use one mode at a time.
-
-| Command | Effect |
-| --- | --- |
-| `.\tandem.exe check` | Check device access and Windows channel assignments |
-| `.\tandem.exe observe` | Print channel events without switching anything |
-| `.\tandem.exe sync` | Start following mapped switch events |
-| `.\tandem.exe both` | Immediately request Mac channels on both devices |
+Turn off sign-in startup and quit the helper first. On Windows, uninstall Tandem in Settings → Apps → Installed apps, or delete the portable folder. On the Mac, quit and remove the app from Applications. Local channel preferences may remain.
 
 ## Build from source
 
-Clone this repository or extract the source ZIP. Run the appropriate commands at the repository root.
+Clone the repository or extract the source ZIP. Run commands from the repository root.
 
-**Windows** requires a stable Rust toolchain and a Windows linker.
+**Windows** uses stable Rust, a C compiler, and the Windows resource compiler. With MSVC, open an x64 Visual Studio Developer PowerShell with the Windows SDK installed. For GNU builds use MinGW-w64 with windres.
 
 ```powershell
 cargo test --locked
 cargo build --release --locked
-.\target\release\tandem.exe check
-.\target\release\tandem.exe sync
+.\target\release\tandem.exe --show
 ```
 
-**Mac** requires Xcode Command Line Tools. This produces a locally signed universal app.
+Use `--settings` to open the channel editor or `--quit` to exit the running tray helper. A launch with no arguments starts quietly. To package the current release in a fresh directory, run `.\windows\installer.ps1 .\target\release\tandem.exe .\Tandem-Windows-x64.msi`. The installer script uses the release-specific product code and the Windows Installer COM interface.
+
+**Mac** requires a modern macOS SDK with ServiceManagement support. The build creates a locally signed universal app.
 
 ```sh
 bash Mac/build.sh
 open Mac/Tandem.app
 ```
-
-The Windows mappings live in [src/main.rs](src/main.rs). The Mac channel checks and outgoing target live in [Mac/Tandem.m](Mac/Tandem.m). If adapting the mappings, update both helpers and test with a fallback input device available.
 
 ## Contributing
 

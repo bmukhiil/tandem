@@ -5,8 +5,8 @@
 <key>CFBundleExecutable</key><string>Tandem</string>
 <key>CFBundleIdentifier</key><string>local.tandem.mxdesk</string>
 <key>CFBundlePackageType</key><string>APPL</string>
-<key>CFBundleVersion</key><string>1</string>
-<key>CFBundleShortVersionString</key><string>0.1</string>
+<key>CFBundleVersion</key><string>2</string><key>CFBundleIconFile</key><string>Tandem.icns</string>
+<key>CFBundleShortVersionString</key><string>0.2.0</string>
 <key>LSMinimumSystemVersion</key><string>11.0</string>
 <key>LSUIElement</key><true/>
 <key>NSInputMonitoringUsageDescription</key><string>Listen for Logitech Easy-Switch channel changes so the mouse follows your keyboard.</string>
