@@ -1,0 +1,6 @@
+/target/
+*.app/
+*.exe
+*.log
+*.zip
+.DS_Store

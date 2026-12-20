@@ -1,0 +1,16 @@
+[package]
+name = "tandem"
+version = "0.1.0"
+edition = "2021"
+description = "Move an MX Master 3 with the Easy-Switch keys on an MX Keys S"
+license = "MIT"
+repository = "https://github.com/bmukhiil/tandem"
+publish = false
+
+[dependencies]
+hidapi = { version = "2.6", default-features = false, features = ["windows-native", "macos-shared-device"] }
+
+[profile.release]
+strip = true
+lto = true
+opt-level = "s"
